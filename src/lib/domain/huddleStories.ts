@@ -89,3 +89,12 @@ export function yearStories(rows: readonly HuddleRow[], year: number): YearStori
       : null,
   };
 }
+
+// What the dashboard shows: this year, or last year until the new year has
+// its first huddle, so January never opens on three zeros.
+export function currentStories(rows: readonly HuddleRow[], year: number): YearStories {
+  const now = yearStories(rows, year);
+  if (now.latest) return now;
+  const last = yearStories(rows, year - 1);
+  return last.latest ? last : now;
+}

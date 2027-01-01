@@ -23,8 +23,10 @@ export const RATE: {
 } = {
   form: { name: "form", windowSeconds: 600, max: 30 },
   formRecipient: { name: "form-to", windowSeconds: 3600, max: 3 },
-  signup: { name: "signup", windowSeconds: 3600, max: 5 },
-  openai: { name: "openai", windowSeconds: 3600, max: 60 },
+  // Sized for a training room: everyone requests access on the venue wifi.
+  signup: { name: "signup", windowSeconds: 3600, max: 200 },
+  // One reflection per finished APEST quiz, and a room finishes together.
+  openai: { name: "openai", windowSeconds: 3600, max: 150 },
   workshopCode: { name: "ws-code", windowSeconds: 600, max: 300 },
   workshopSubmit: { name: "ws-submit", windowSeconds: 600, max: 200 },
   adminFail: { name: "admin-fail", windowSeconds: 900, max: 5 },

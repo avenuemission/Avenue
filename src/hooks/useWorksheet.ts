@@ -17,7 +17,9 @@ import {
 } from "@/lib/domain/worksheetReset";
 
 const SAVE_DEBOUNCE_MS = 600;
-const NOT_SAVED_MESSAGE = "Not saved yet, retrying when you next change it";
+// How long a failed save waits before it is tried again by itself.
+const RETRY_MS = 8000;
+const NOT_SAVED_MESSAGE = "Not saved yet. Keep this page open, we'll keep trying.";
 
 type SectionKey<T> = Extract<keyof T, string>;
 
@@ -26,7 +28,8 @@ type SectionKey<T> = Extract<keyof T, string>;
 // Only that section is sent; the server merges it and returns the whole
 // document, which replaces local data except for sections still waiting
 // to save (those keep what the leader typed). A failed save keeps the
-// typed value and retries on the next change to that section.
+// typed value and retries by itself: every RETRY_MS, when the device comes
+// back online, and on the next change to that section.
 export function useWorksheet<T extends object>(kind: WorksheetKind, enabled: boolean) {
   const [data, setData] = useState<Partial<T>>({});
   const [loaded, setLoaded] = useState(false);
@@ -145,6 +148,9 @@ export function useWorksheet<T extends object>(kind: WorksheetKind, enabled: boo
           } catch (retryError) {
             console.error(`Worksheet save lost after leaving the page (${kind}.${section})`, firstError, retryError);
           }
+        } else if (!unmountedRef.current && pendingRef.current.has(section) && !timersRef.current.has(section)) {
+          // A timer already set (newer typing) will send the newest value.
+          schedule(section, RETRY_MS);
         }
       } finally {
         inFlightRef.current.delete(section);
@@ -219,12 +225,18 @@ export function useWorksheet<T extends object>(kind: WorksheetKind, enabled: boo
       if (pendingRef.current.size > 0) e.preventDefault();
     };
     window.addEventListener("beforeunload", onBeforeUnload);
+    // Back online: send whatever is waiting straight away.
+    const onOnline = () => {
+      for (const section of pendingRef.current.keys()) schedule(section, 0);
+    };
+    window.addEventListener("online", onOnline);
     const timers = timersRef.current;
     const pending = pendingRef.current;
     const inFlight = inFlightRef.current;
     return () => {
       unmountedRef.current = true;
       window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("online", onOnline);
       for (const [section, t] of timers) {
         clearTimeout(t);
         void sendRef.current(section);
@@ -238,7 +250,7 @@ export function useWorksheet<T extends object>(kind: WorksheetKind, enabled: boo
         if (!inFlight.has(section)) void sendRef.current(section);
       }
     };
-  }, []);
+  }, [schedule]);
 
   return { data, loaded, error, saveSection, flushSection, savingSection, saveError, reset };
 }

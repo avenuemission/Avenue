@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseHuddleEntry, yearStories, type HuddleRow } from "./huddleStories";
+import { currentStories, parseHuddleEntry, yearStories, type HuddleRow } from "./huddleStories";
 
 const good = { label: " November huddle ", heldOn: "2026-11-10", pathways: 5, intersections: 0, streetlights: 1 };
 
@@ -42,6 +42,13 @@ describe("yearStories", () => {
       totals: { pathways: 19, intersections: 5, streetlights: 4 },
       latest: { label: "Huddle 2026-11-10", heldOn: "2026-11-10", added: 6 },
     });
+  });
+
+  it("shows last year until the new year has a huddle", () => {
+    const old = row("2026-11-10", 5, 0, 1);
+    expect(currentStories([old], 2027).year).toBe(2026);
+    expect(currentStories([old, row("2027-02-01", 1, 0, 0)], 2027)).toMatchObject({ year: 2027, totals: { pathways: 1 } });
+    expect(currentStories([], 2027)).toMatchObject({ year: 2027, latest: null });
   });
 
   it("is all zeros with no huddles yet", () => {
