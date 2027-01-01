@@ -4,6 +4,10 @@ import { leaderFetch } from "@/lib/client/leaderFetch";
 import { INITIAL_PHASES, Phase, CheckpointStatus } from "@/content/training/phases";
 import { reconcilePhases, extractProgressIds, mergeAgainstBase } from "@/lib/domain/trainingProgress";
 
+// How long a failed save waits before it is tried again by itself.
+const RETRY_MS = 8000;
+const NOT_SAVED_MESSAGE = "Not saved yet. Keep this page open, we'll keep trying.";
+
 // Training progress for the leader training page: the initial load, the
 // debounced, serialised, revision-guarded save engine (three-way merge on a
 // 409), and the two tick handlers. Moved out of page.tsx verbatim; the
@@ -123,7 +127,10 @@ export function useTrainingProgress(user: User | null, accessChecked: boolean, h
   // while it was. These are refs, not state, because they gate synchronous
   // decisions inside runSave and must never trigger a render themselves.
   const inFlightRef = useRef(false);
+  const unmountedRef = useRef(false);
   const dirtyRef = useRef(false);
+  // A tick the server has not confirmed yet: the last save failed.
+  const unsavedRef = useRef(false);
 
   // A single save attempt. Collects the current watched episode ids and
   // completed module ids from phasesRef (not `phases`, since this can fire
@@ -197,7 +204,8 @@ export function useTrainingProgress(user: User | null, accessChecked: boolean, h
           // Nothing was applied and nothing here is being adopted, so base
           // must not move either: it still correctly describes the state
           // this page's (still-unsaved) local edits are relative to.
-          setSaveError("Could not save your progress. It is kept on this page, try again shortly.");
+          unsavedRef.current = true;
+          setSaveError(NOT_SAVED_MESSAGE);
           return;
         }
 
@@ -281,13 +289,15 @@ export function useTrainingProgress(user: User | null, accessChecked: boolean, h
       // arrays, since they were captured from phasesRef at the top of this
       // same call, after the merge had already been adopted into it).
       baseRef.current = { watchedEpisodes: sentWatched, completedModules: sentCompleted };
+      unsavedRef.current = false;
       setSaveError(null);
     } catch {
       // Never revert a leader's tick because the network failed, and never
       // move base: nothing was applied, so the state this page's edits are
       // relative to has not changed. Local state is left exactly as it is;
-      // only the error banner changes.
-      setSaveError("Could not save your progress. It is kept on this page, try again shortly.");
+      // only the error banner changes, and runSave tries again by itself.
+      unsavedRef.current = true;
+      setSaveError(NOT_SAVED_MESSAGE);
     }
   }, [scheduleConflictNoticeClear, user]);
 
@@ -317,23 +327,54 @@ export function useTrainingProgress(user: User | null, accessChecked: boolean, h
   }, [performSave]);
 
   // Every tick clears the pending timeout and schedules a new one 800ms out,
-  // so rapid ticking sends one request rather than one per click.
-  const scheduleSave = useCallback(() => {
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(() => {
-      saveTimeoutRef.current = null;
-      runSave();
-    }, 800);
-  }, [runSave]);
+  // so rapid ticking sends one request rather than one per click. A save
+  // that failed schedules itself again after RETRY_MS.
+  const scheduleSave = useCallback(
+    (delay = 800) => {
+      const arm = (ms: number) => {
+        if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = setTimeout(async () => {
+          saveTimeoutRef.current = null;
+          await runSave();
+          if (unsavedRef.current && !unmountedRef.current && !saveTimeoutRef.current) arm(RETRY_MS);
+        }, ms);
+      };
+      arm(delay);
+    },
+    [runSave]
+  );
 
-  // Clear the pending timeouts on unmount so a save, or a notice clear,
-  // cannot fire after the component is gone.
+  // Warn before closing the page with an unsaved tick, and send it straight
+  // away once the device is back online.
   useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (saveTimeoutRef.current || unsavedRef.current) e.preventDefault();
+    };
+    const onOnline = () => {
+      if (unsavedRef.current) scheduleSave(0);
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("online", onOnline);
     return () => {
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [scheduleSave]);
+
+  // Leaving for another page inside the 800ms wait must not lose the tick:
+  // send it now rather than dropping it with the timer.
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
+        void runSave();
+      }
       if (conflictNoticeTimeoutRef.current) clearTimeout(conflictNoticeTimeoutRef.current);
     };
-  }, []);
+  }, [runSave]);
 
   const toggleModuleComplete = (phaseId: string, moduleId: string) => {
     setPhases((prev) =>

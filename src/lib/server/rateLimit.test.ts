@@ -18,8 +18,8 @@ describe("RATE", () => {
     expect(RATE).toEqual({
       form: { name: "form", windowSeconds: 600, max: 30 },
       formRecipient: { name: "form-to", windowSeconds: 3600, max: 3 },
-      signup: { name: "signup", windowSeconds: 3600, max: 5 },
-      openai: { name: "openai", windowSeconds: 3600, max: 60 },
+      signup: { name: "signup", windowSeconds: 3600, max: 200 },
+      openai: { name: "openai", windowSeconds: 3600, max: 150 },
       workshopCode: { name: "ws-code", windowSeconds: 600, max: 300 },
       workshopSubmit: { name: "ws-submit", windowSeconds: 600, max: 200 },
       adminFail: { name: "admin-fail", windowSeconds: 900, max: 5 },

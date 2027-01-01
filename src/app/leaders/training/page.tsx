@@ -231,7 +231,8 @@ export default function TrainingPage() {
         <div className="flex items-center gap-4">
           {saving && <span className="hidden text-xs text-[var(--muted)] sm:inline">Saving...</span>}
           {!saving && saveError && (
-            <span className="hidden max-w-[220px] text-xs text-red-400 sm:inline">{saveError}</span>
+            // Visible at every width: most leaders tick on a phone.
+            <span className="inline-block max-w-[160px] text-xs text-amber-400 sm:max-w-[240px]">{saveError}</span>
           )}
           {!saving && !saveError && conflictNotice && (
             // Visible at every width: a leader whose tick just silently

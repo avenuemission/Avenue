@@ -53,8 +53,8 @@ All limits live in `RATE` in `src/lib/server/rateLimit.ts`. Change them there, n
 |---|---|---|---|
 | `form` | 30 per 10 min | IP | `POST /api/forms/[type]`, `POST /api/apest-results` |
 | `formRecipient` | 3 per hour | Visitor's email | The confirmation email for those forms (skipped, not refused, when over) |
-| `signup` | 5 per hour | IP | `POST /api/leader-access` |
-| `openai` | 60 per hour | IP | `POST /api/apest-results` when it calls OpenAI |
+| `signup` | 200 per hour | IP | `POST /api/leader-access` |
+| `openai` | 150 per hour | IP | `POST /api/apest-results` when it calls OpenAI |
 | `workshopCode` | 300 per 10 min | IP | `/api/workshops/validate-code` |
 | `workshopSubmit` | 200 per 10 min | IP | `/api/workshops/submit` |
 | `adminFail` | 5 per 15 min (6 in practice, see above) | IP | Wrong admin passcodes (`requireAdmin`) |
